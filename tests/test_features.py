@@ -125,3 +125,53 @@ def test_transaction_ids():
         "seed-000001",
         "seed-000002"
     ]
+def test_existing_transaction_ids_preserved():
+    txns = sample_transactions()
+
+    txns["txn_id"] = ["txn-001", "txn-002", "txn-003"]
+
+    features = make_features(txns)
+
+    assert features["txn_id"].equals(txns["txn_id"])
+
+
+def test_single_transaction_matches_batch():
+    txns = sample_transactions()
+
+    txns["txn_id"] = ["txn-001", "txn-002", "txn-003"]
+
+    batch_features = make_features(txns)
+
+    single_features = make_features(txns.iloc[[0]])
+
+    pd.testing.assert_frame_equal(
+        batch_features.iloc[[0]],
+        single_features
+    )
+
+
+def test_features_without_fraud_labels():
+    txns = sample_transactions()
+
+    expected = make_features(txns)
+
+    txns = txns.drop(
+        columns=["isFraud", "isFlaggedFraud"]
+    )
+
+    actual = make_features(txns)
+
+    pd.testing.assert_frame_equal(expected, actual)
+
+
+def test_features_independent_of_fraud_labels():
+    txns = sample_transactions()
+
+    expected = make_features(txns)
+
+    txns["isFraud"] = 1 - txns["isFraud"]
+    txns["isFlaggedFraud"] = 1 - txns["isFlaggedFraud"]
+
+    actual = make_features(txns)
+
+    pd.testing.assert_frame_equal(expected, actual)
