@@ -77,3 +77,67 @@ Existing transaction IDs are preserved. For the original seed dataset, IDs follo
 ## Testing
 
 The feature pipeline is tested using `tests/test_features.py`. Tests cover feature dimensions, balance calculations, safe division, transaction type encoding, temporal features, transaction identifiers and exclusion of prohibited columns.
+
+## Full Feature Pipeline (VW-21)
+
+### Shared feature interface
+
+```python
+from vaultwatch.features import make_features
+```
+
+`make_features(txns: pd.DataFrame) -> pd.DataFrame`
+
+- Accepts a DataFrame of PaySim transactions sorted by step.
+- Preserves transaction IDs and row ordering.
+- Returns one row per transaction with 21 numerical features and `txn_id`.
+- Does not require fraud labels.
+- Produces consistent feature columns across training, validation and testing.
+
+### Reproducing the full feature datasets
+
+Run the following commands from the repository root:
+
+```bash
+python src/vaultwatch/data/split.py
+PYTHONPATH=src python -m vaultwatch.features.build_features
+```
+
+The first command is only necessary if the chronological splits have not already been generated.
+
+### Generated datasets
+
+| File | Rows | Columns |
+|---|---:|---:|
+| `data/processed/features_train.parquet` | 4,463,587 | 22 |
+| `data/processed/features_val.parquet` | 980,416 | 22 |
+| `data/processed/features_test.parquet` | 918,617 | 22 |
+
+All three datasets have been validated for transaction alignment, unique transaction IDs, consistent feature columns, missing values and infinite values.
+
+### Model integration
+
+Features must be joined with ground-truth labels using `txn_id`.
+
+```python
+import pandas as pd
+
+features = pd.read_parquet(
+    "data/processed/features_train.parquet"
+)
+
+txns = pd.read_parquet(
+    "data/processed/train.parquet"
+)
+
+dataset = features.merge(
+    txns[["txn_id", "isFraud"]],
+    on="txn_id",
+    validate="one_to_one"
+)
+
+X_train = dataset.drop(columns=["txn_id", "isFraud"])
+y_train = dataset["isFraud"]
+```
+
+The transaction identifier must not be used as a model predictor. The same feature definitions and column ordering must be used during training and inference.
