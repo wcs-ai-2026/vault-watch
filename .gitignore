@@ -224,5 +224,7 @@ data/raw/
 data/processed/
 
 
+# Saved model files (too big for GitHub; shared through the Drive folder)
+models_saved/
 # Generated live replay output
 /data/live/alerts.jsonl
