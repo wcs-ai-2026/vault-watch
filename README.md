@@ -31,3 +31,13 @@
    ```
 
 **Important:** The full PaySim dataset must remain local and should never be committed to GitHub. Ensure `data/raw/` is included in `.gitignore`.
+
+### Live replay
+
+From the repository root, with pandas, NumPy, and PyArrow installed:
+
+```bash
+PYTHONPATH=src python -m vaultwatch.stream.replay --limit 100
+```
+
+Replay uses the processed test split when available and otherwise uses the test-period rows of the checked-in seed sample. It appends to `data/live/alerts.jsonl` at 10 transactions per second by default. Use `--input`, `--output`, and `--rate` to override those defaults. The default scores and explanations are placeholders for testing the dashboard integration.
