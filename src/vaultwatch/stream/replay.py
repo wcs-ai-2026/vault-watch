@@ -5,13 +5,20 @@ from collections.abc import Mapping
 import json
 import logging
 import math
+import os
+import sys
 import time
 from itertools import islice
 from pathlib import Path
 
+# Avoids a libomp thread-pool crash when XGBoost loads on this Mac; must run before numpy/xgboost import.
+if sys.platform == "darwin":
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+
 import pandas as pd
 
 from ..data.split import VAL_END
+from . import live
 from .live import score_transaction
 
 SEED_PATH = Path("data/seed/paysim_sample.parquet")
@@ -63,16 +70,27 @@ def main():
     parser.add_argument("--output", type=Path, default=ALERT_PATH)
     parser.add_argument("--rate", type=float, default=DEFAULT_RATE, help="Transactions per second")
     parser.add_argument("--limit", type=int, help="Maximum number of input transactions")
+    parser.add_argument(
+        "--stubs", action="store_true", help="Use placeholder scores instead of the real models"
+    )
     args = parser.parse_args()
     if not math.isfinite(args.rate) or args.rate <= 0:
         parser.error("--rate must be finite and positive")
     if args.limit is not None and args.limit < 0:
         parser.error("--limit must be nonnegative")
 
+    if args.stubs:
+        from .. import stubs
+
+        scorer = stubs.score_transaction
+    else:
+        live._load_pipeline_models()  # load once, before the first transaction is sent
+        scorer = score_transaction
+
     path = args.input or (TEST_PATH if TEST_PATH.is_file() else SEED_PATH)
     transactions = iter_transactions(path, seed_test_only=path.resolve() == SEED_PATH.resolve())
     try:
-        written, skipped = replay(islice(transactions, args.limit), args.output, rate=args.rate)
+        written, skipped = replay(islice(transactions, args.limit), args.output, rate=args.rate, scorer=scorer)
     except (OSError, KeyError, ValueError) as exc:
         parser.exit(1, f"Replay failed: {exc}\n")
     print(f"Wrote {written} records to {args.output}. Skipped {skipped}.")

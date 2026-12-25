@@ -34,10 +34,18 @@
 
 ### Live replay
 
+First, train the three models on the seed sample and save them to `models_saved/`:
+
+```bash
+PYTHONPATH=src python -m vaultwatch.ensemble.train
+```
+
+On macOS, XGBoost needs `libomp`. If training or replay fails to import XGBoost, run `brew install libomp`.
+
 From the repository root, with pandas, NumPy, and PyArrow installed:
 
 ```bash
 PYTHONPATH=src python -m vaultwatch.stream.replay --limit 100
 ```
 
-Replay uses the processed test split when available and otherwise uses the test-period rows of the checked-in seed sample. It appends to `data/live/alerts.jsonl` at 10 transactions per second by default. Use `--input`, `--output`, and `--rate` to override those defaults. The default scores and explanations are placeholders for testing the dashboard integration.
+Replay uses the processed test split when available and otherwise uses the test-period rows of the checked-in seed sample. It appends to `data/live/alerts.jsonl` at 10 transactions per second by default. Use `--input`, `--output`, and `--rate` to override those defaults. Scores and explanations now come from the real trained models. Pass `--stubs` to use the old placeholder scores instead (no training required).
