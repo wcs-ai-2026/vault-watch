@@ -6,18 +6,30 @@ from time import perf_counter
 import numpy as np
 import pandas as pd
 
-from .. import stubs
 from ..ensemble.combine import MODEL_NAMES, combine_scores
 from ..features.features import TRANSACTION_TYPES, make_features
+from . import pipeline
 
 DEFAULT_THRESHOLD = 0.75
 BALANCE_FIELDS = ("oldbalanceOrg", "newbalanceOrig", "oldbalanceDest", "newbalanceDest")
 
+_pipeline_models = None  # loaded lazily by score_transaction(), cached after the first call
+
+
+def _load_pipeline_models():
+    global _pipeline_models
+    if _pipeline_models is None:
+        _pipeline_models = pipeline.load_models()
+    return _pipeline_models
+
 
 def score_transaction(
-    txn, *, models=None, explainer=stubs.explain, feature_builder=make_features,
+    txn, *, models=None, explainer=None, feature_builder=make_features,
     threshold=DEFAULT_THRESHOLD, weights=None,
 ):
+    if models is None and explainer is None:
+        models = _load_pipeline_models()
+        explainer = pipeline.explain
     start = perf_counter()
     if not 0 <= threshold <= 1:
         raise ValueError("Threshold must be between 0 and 1")
@@ -42,8 +54,6 @@ def score_transaction(
     features = feature_builder(pd.DataFrame([row])).drop(columns="txn_id")
     if not np.isfinite(features.to_numpy(dtype=float)).all():
         raise ValueError("Transaction produced non-finite features")
-    if models is None:
-        models = stubs.MODELS
     model_scores = {}
     for name in MODEL_NAMES:
         score, = models[name].predict_score(features)
