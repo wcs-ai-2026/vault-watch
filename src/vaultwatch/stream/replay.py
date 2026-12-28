@@ -2,6 +2,7 @@
 
 import argparse
 from collections.abc import Mapping
+import functools
 import json
 import logging
 import math
@@ -73,6 +74,10 @@ def main():
     parser.add_argument(
         "--stubs", action="store_true", help="Use placeholder scores instead of the real models"
     )
+    parser.add_argument(
+        "--models", choices=("seed", "full"), default="seed",
+        help="Which trained models and tuned settings to use for real scoring",
+    )
     args = parser.parse_args()
     if not math.isfinite(args.rate) or args.rate <= 0:
         parser.error("--rate must be finite and positive")
@@ -84,8 +89,8 @@ def main():
 
         scorer = stubs.score_transaction
     else:
-        live._load_pipeline_models()  # load once, before the first transaction is sent
-        scorer = score_transaction
+        live._load_pipeline_models(data=args.models)  # load once, before the first transaction is sent
+        scorer = functools.partial(score_transaction, data=args.models)
 
     path = args.input or (TEST_PATH if TEST_PATH.is_file() else SEED_PATH)
     transactions = iter_transactions(path, seed_test_only=path.resolve() == SEED_PATH.resolve())

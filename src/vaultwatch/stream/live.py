@@ -6,30 +6,41 @@ from time import perf_counter
 import numpy as np
 import pandas as pd
 
-from ..ensemble.combine import MODEL_NAMES, combine_scores
+from ..ensemble.combine import MODEL_NAMES, combine_scores, load_config
 from ..features.features import TRANSACTION_TYPES, make_features
 from . import pipeline
 
 DEFAULT_THRESHOLD = 0.75
 BALANCE_FIELDS = ("oldbalanceOrg", "newbalanceOrig", "oldbalanceDest", "newbalanceDest")
 
-_pipeline_models = None  # loaded lazily by score_transaction(), cached after the first call
+_UNSET = object()  # tells apart "not passed" from an explicit threshold/weights value
+
+_pipeline_models = {}  # loaded lazily by score_transaction(), cached per `data` after the first call
 
 
-def _load_pipeline_models():
-    global _pipeline_models
-    if _pipeline_models is None:
-        _pipeline_models = pipeline.load_models()
-    return _pipeline_models
+def _load_pipeline_models(data="seed"):
+    if data not in _pipeline_models:
+        _pipeline_models[data] = pipeline.load_models(data=data)
+    return _pipeline_models[data]
 
 
 def score_transaction(
     txn, *, models=None, explainer=None, feature_builder=make_features,
-    threshold=DEFAULT_THRESHOLD, weights=None,
+    threshold=_UNSET, weights=_UNSET, data="seed",
 ):
-    if models is None and explainer is None:
-        models = _load_pipeline_models()
+    using_real_models = models is None and explainer is None
+    if using_real_models:
+        models = _load_pipeline_models(data)
         explainer = pipeline.explain
+        config = load_config(data=data)
+        if threshold is _UNSET:
+            threshold = config["threshold"]
+        if weights is _UNSET:
+            weights = config["weights"]
+    if threshold is _UNSET:
+        threshold = DEFAULT_THRESHOLD
+    if weights is _UNSET:
+        weights = None
     start = perf_counter()
     if not 0 <= threshold <= 1:
         raise ValueError("Threshold must be between 0 and 1")

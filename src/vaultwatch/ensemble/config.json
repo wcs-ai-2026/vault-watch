@@ -1,0 +1,42 @@
+{
+  "seed": {
+    "weights": {
+      "xgb": 0.75,
+      "iforest": 0.05,
+      "autoencoder": 0.2
+    },
+    "threshold": 0.2397,
+    "tuning": {
+      "precision": 0.8072,
+      "recall": 0.7363,
+      "frauds_caught": 67,
+      "total_frauds": 91
+    },
+    "validation": {
+      "precision": 0.7692,
+      "recall": 0.9091,
+      "frauds_caught": 10,
+      "total_frauds": 11
+    }
+  },
+  "full": {
+    "weights": {
+      "xgb": 0.55,
+      "iforest": 0.1,
+      "autoencoder": 0.35
+    },
+    "threshold": 0.4343,
+    "tuning": {
+      "precision": 0.801,
+      "recall": 0.8351,
+      "frauds_caught": 471,
+      "total_frauds": 564
+    },
+    "validation": {
+      "precision": 0.801,
+      "recall": 0.8351,
+      "frauds_caught": 471,
+      "total_frauds": 564
+    }
+  }
+}

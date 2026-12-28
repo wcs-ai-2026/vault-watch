@@ -11,6 +11,11 @@ if sys.platform == "darwin":
 MODELS_DIR = Path("models_saved")
 TRAIN_COMMAND = "PYTHONPATH=src python -m vaultwatch.ensemble.train"
 
+MODEL_FILENAMES = {
+    "seed": {"xgb": "xgb_seed.joblib", "iforest": "iforest_seed.joblib", "autoencoder": "autoencoder_seed.pt"},
+    "full": {"xgb": "xgb.joblib", "iforest": "iforest.joblib", "autoencoder": "autoencoder.pt"},
+}
+
 
 class XGBAdapter:
     """Scores already-encoded make_features() output with a trained XGBModel.
@@ -29,22 +34,29 @@ class XGBAdapter:
         return self.model.booster.predict_proba(features[self.feature_names])[:, 1]
 
 
-def _require(path):
+def _require(path, data):
     if not path.is_file():
         raise FileNotFoundError(
-            f"Missing model file {path}. Run `{TRAIN_COMMAND}` to create it."
+            f"Missing model file {path}. Run `{TRAIN_COMMAND} --data {data}` to create it."
         )
     return path
 
 
-def load_models():
+def load_models(data="seed"):
+    from ..explain import shap_reasons
     from ..models.autoencoder import AutoencoderModel
     from ..models.iforest import IsolationForestModel
     from ..models.xgb import XGBModel
 
-    xgb_model = XGBModel.load(_require(MODELS_DIR / "xgb_seed.joblib"))
-    iforest_model = IsolationForestModel.load(_require(MODELS_DIR / "iforest_seed.joblib"))
-    autoencoder_model = AutoencoderModel.load(_require(MODELS_DIR / "autoencoder_seed.pt"))
+    filenames = MODEL_FILENAMES[data]
+    xgb_path = _require(MODELS_DIR / filenames["xgb"], data)
+    xgb_model = XGBModel.load(xgb_path)
+    iforest_model = IsolationForestModel.load(_require(MODELS_DIR / filenames["iforest"], data))
+    autoencoder_model = AutoencoderModel.load(_require(MODELS_DIR / filenames["autoencoder"], data))
+
+    # Point the SHAP explainer at the same XGBoost model that just scored the transaction.
+    shap_reasons.MODEL_PATH = xgb_path
+    shap_reasons.load_explainer.cache_clear()
 
     return {
         "xgb": XGBAdapter(xgb_model),

@@ -40,7 +40,17 @@ First, train the three models on the seed sample and save them to `models_saved/
 PYTHONPATH=src python -m vaultwatch.ensemble.train
 ```
 
+Pass `--data full` to train on the full processed PaySim splits (`data/processed/`) instead of the seed sample, saving to `models_saved/xgb.joblib`, `iforest.joblib`, and `autoencoder.pt`.
+
 On macOS, XGBoost needs `libomp`. If training or replay fails to import XGBoost, run `brew install libomp`.
+
+After training, choose the ensemble weights and alert threshold on validation data:
+
+```bash
+PYTHONPATH=src python -m vaultwatch.ensemble.tune
+```
+
+Pass `--data full` to tune on the full validation split instead of the seed sample. This writes `src/vaultwatch/ensemble/config.json` (used by the live pipeline) and `docs/ensemble_report.md` (a comparison against the old placeholder average/threshold).
 
 From the repository root, with pandas, NumPy, and PyArrow installed:
 
@@ -48,4 +58,4 @@ From the repository root, with pandas, NumPy, and PyArrow installed:
 PYTHONPATH=src python -m vaultwatch.stream.replay --limit 100
 ```
 
-Replay uses the processed test split when available and otherwise uses the test-period rows of the checked-in seed sample. It appends to `data/live/alerts.jsonl` at 10 transactions per second by default. Use `--input`, `--output`, and `--rate` to override those defaults. Scores and explanations now come from the real trained models. Pass `--stubs` to use the old placeholder scores instead (no training required).
+Replay uses the processed test split when available and otherwise uses the test-period rows of the checked-in seed sample. It appends to `data/live/alerts.jsonl` at 10 transactions per second by default. Use `--input`, `--output`, and `--rate` to override those defaults. Scores and explanations now come from the real trained models, using the seed models and tuned seed weights/threshold by default. Pass `--models full` to use the full-data models and settings instead. Pass `--stubs` to use the old placeholder scores instead (no training required).
