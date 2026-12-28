@@ -1,8 +1,24 @@
 """Combine the three model scores into one risk score."""
 
+import json
 import math
+from pathlib import Path
 
 MODEL_NAMES = ("xgb", "iforest", "autoencoder")
+
+CONFIG_PATH = Path(__file__).resolve().parent / "config.json"
+TUNE_COMMAND = "PYTHONPATH=src python -m vaultwatch.ensemble.tune"
+
+
+def load_config(data="seed"):
+    """Read the tuned weights and threshold chosen by `tune.py` for `data`."""
+    tune_command = f"{TUNE_COMMAND} --data {data}"
+    if not CONFIG_PATH.is_file():
+        raise ValueError(f"Missing {CONFIG_PATH}. Run `{tune_command}` to create it.")
+    config = json.loads(CONFIG_PATH.read_text())
+    if data not in config:
+        raise ValueError(f"No '{data}' entry in {CONFIG_PATH}. Run `{tune_command}` to create it.")
+    return config[data]
 
 
 def combine_scores(model_scores, *, weights=None):
