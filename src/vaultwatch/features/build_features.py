@@ -1,3 +1,4 @@
+
 import pandas as pd
 import numpy as np
 from pathlib import Path
@@ -12,10 +13,18 @@ EXPECTED_COUNTS = {
     "test": 918617
 }
 
+HISTORY_INPUT_COLUMNS = [
+    "nameOrig",
+    "nameDest",
+    "step",
+    "amount"
+]
+
 
 def main():
 
     expected_columns = None
+    history = None
 
     for name, expected_count in EXPECTED_COUNTS.items():
 
@@ -34,8 +43,19 @@ def main():
         assert txns["step"].is_monotonic_increasing
         assert "isFlaggedFraud" not in txns.columns
 
-        # Generate features using the shared function
-        features = make_features(txns)
+        # Verify chronological history
+        if history is not None:
+            assert history["step"].max() < txns["step"].min()
+
+        history_count = 0 if history is None else len(history)
+
+        print(f"Previous history: {history_count:,} transactions")
+
+        # Generate features using previous account history
+        features = make_features(
+            txns,
+            history=history
+        )
 
         # Verify one feature row per transaction
         assert len(features) == len(txns)
@@ -64,8 +84,11 @@ def main():
 
         # Check for invalid numerical values
         for column in features.columns:
+
             if column != "txn_id":
-                assert pd.api.types.is_numeric_dtype(features[column])
+                assert pd.api.types.is_numeric_dtype(
+                    features[column]
+                )
                 assert np.isfinite(features[column]).all()
 
         # Display results
@@ -74,12 +97,40 @@ def main():
         print("Missing values: 0")
         print("Infinite values: 0")
 
+        print(
+            "Transactions with sender history:",
+            features["sender_has_history"].sum()
+        )
+
+        print(
+            "Transactions with receiver history:",
+            features["receiver_has_history"].sum()
+        )
+
         # Save feature dataset
         features.to_parquet(output_path, index=False)
 
         print(f"Saved to {output_path}")
 
-        # Release memory before processing the next split
+        # Preserve only necessary columns for future history
+        # Fraud labels are never included in historical state
+        if name != "test":
+
+            current_history = txns[
+                HISTORY_INPUT_COLUMNS
+            ].copy()
+
+            if history is None:
+                history = current_history
+            else:
+                history = pd.concat(
+                    [history, current_history],
+                    ignore_index=True
+                )
+
+            del current_history
+
+        # Release memory
         del features, txns
 
     print("\nAll feature files generated successfully.")

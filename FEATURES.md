@@ -141,3 +141,94 @@ y_train = dataset["isFraud"]
 ```
 
 The transaction identifier must not be used as a model predictor. The same feature definitions and column ordering must be used during training and inference.
+
+## Account-History Features (VW-22)
+
+Account-history features capture historical sender and receiver
+behaviour using transactions from strictly earlier PaySim steps.
+
+| Feature | Description | Default |
+|---|---|---|
+| `sender_avg_amount` | Mean amount of previous outgoing transactions | 0 |
+| `amount_vs_sender_avg` | Current amount divided by historical sender average | 0 |
+| `sender_txns_last_24h` | Number of outgoing transactions in the previous 24 hours | 0 |
+| `sender_has_history` | Whether the sender has previous outgoing transactions | 0 |
+| `dest_is_new` | Whether the sender has never previously transacted with the receiver | 1 |
+| `receiver_avg_amount` | Mean amount of previous incoming transactions | 0 |
+| `receiver_txns_last_24h` | Number of incoming transactions in the previous 24 hours | 0 |
+| `receiver_has_history` | Whether the receiver has previous incoming transactions | 0 |
+
+### Temporal Leakage Prevention
+
+- Only transactions from strictly earlier steps contribute
+  to historical features.
+- Transactions within the same hour do not contribute to
+  each other's history.
+- The rolling 24-hour window includes step t-24 and
+  excludes step t.
+- Fraud labels are never used in historical calculations.
+- Validation receives training history.
+- Testing receives training and validation history.
+- Historical averages of zero produce a ratio of zero
+  to prevent division by zero.
+
+### PaySim Training Data Findings
+
+Analysis of the 4,463,587 training transactions revealed:
+
+- 4,458,949 unique senders.
+- 4,633 senders appeared more than once.
+- Only 4,601 transactions had strictly earlier sender history.
+- 2,512,631 transactions had strictly earlier receiver history.
+- No repeated sender-receiver pairs were observed.
+
+Sender-history features are therefore sparse in PaySim.
+They are retained to support behavioural anomaly detection
+and synthetic fraud scenarios.
+
+Receiver-history features were added because receivers
+exhibit substantially more repeated activity.
+
+Observed training fraud rates:
+
+| Account history | Without history | With history |
+|---|---:|---:|
+| Sender | 0.081588% | 0.108672% |
+| Receiver | 0.118301% | 0.053132% |
+
+These associations do not establish predictive improvement.
+Model performance must be evaluated on validation data.
+
+### Updated Feature Interface
+
+    make_features(txns, history=None)
+
+The optional history argument accepts previous transactions
+containing nameOrig, nameDest, step and amount.
+
+The updated feature schema contains 29 numerical features
+and one transaction ID.
+
+### Testing
+
+33 unit tests passed, including tests for:
+
+- Historical averages and transaction counts
+- Same-hour leakage prevention
+- Future transaction independence
+- History across chronological splits
+- Exact 24-hour window boundaries
+- Missing and infinite values
+- Fraud label independence
+- Transaction index preservation
+
+### Integration Notes and Limitations
+
+- Existing trained models may require retraining or
+  explicit feature-column selection.
+- Live scoring must supply historical transactions
+  explicitly. History is not stored globally.
+- Existing VW-21 feature parquet files retain the old schema.
+- Full dataset regeneration and memory benchmarking
+  remain pending due to local hardware constraints.
+- The existing seed feature artifact has not been regenerated.
