@@ -29,7 +29,7 @@ def sample_transactions():
 
 def test_feature_shape():
     features = make_features(sample_transactions())
-    assert features.shape == (3, 22)
+    assert features.shape == (3, 30)
 
 
 def test_balance_drained():

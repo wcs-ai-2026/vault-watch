@@ -1,5 +1,6 @@
 import pandas as pd
 import numpy as np
+from .history import make_history_features
 
 
 TRANSACTION_TYPES = [
@@ -11,7 +12,10 @@ TRANSACTION_TYPES = [
 ]
 
 
-def make_features(txns: pd.DataFrame) -> pd.DataFrame:
+def make_features(
+    txns: pd.DataFrame,
+    history: pd.DataFrame | None = None
+) -> pd.DataFrame:
 
     features = pd.DataFrame(index=txns.index)
 
@@ -90,6 +94,17 @@ def make_features(txns: pd.DataFrame) -> pd.DataFrame:
         features[f"type_{transaction_type}"] = (
             txns["type"] == transaction_type
         ).astype(int)
+        
+        # Account-history features
+    history_features = make_history_features(
+        txns,
+        history=history
+    )
+
+    features = pd.concat(
+        [features, history_features],
+        axis=1
+    )
 
     return features
 
