@@ -175,3 +175,43 @@ def test_features_independent_of_fraud_labels():
     actual = make_features(txns)
 
     pd.testing.assert_frame_equal(expected, actual)
+
+
+def test_frozen_feature_schema():
+    expected_columns = [
+        "txn_id",
+        "amount",
+        "log_amount",
+        "oldbalanceOrg",
+        "newbalanceOrig",
+        "oldbalanceDest",
+        "newbalanceDest",
+        "orig_balance_change",
+        "dest_balance_change",
+        "balance_drained",
+        "orig_balance_depletion_ratio",
+        "amount_to_balance_ratio",
+        "orig_balance_zero",
+        "dest_balance_available",
+        "hour_of_day",
+        "hour_sin",
+        "hour_cos",
+        "type_CASH_IN",
+        "type_CASH_OUT",
+        "type_DEBIT",
+        "type_PAYMENT",
+        "type_TRANSFER",
+        "sender_avg_amount",
+        "amount_vs_sender_avg",
+        "sender_txns_last_24h",
+        "sender_has_history",
+        "dest_is_new",
+        "receiver_avg_amount",
+        "receiver_txns_last_24h",
+        "receiver_has_history"
+    ]
+
+    txns = sample_transactions()
+    features = make_features(txns)
+
+    assert features.columns.tolist() == expected_columns

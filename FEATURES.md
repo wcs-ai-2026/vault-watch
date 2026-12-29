@@ -1,5 +1,30 @@
 # VaultWatch Feature Dictionary
 
+
+**Status: FINAL — VW-24**
+
+**Schema version: 1.0**
+
+**Owner: Rund**
+
+The VaultWatch feature schema is frozen at 29 numerical
+predictors and one transaction identifier.
+
+The final schema incorporates the original transaction
+features (VW-19), full feature pipeline (VW-21),
+account-history features (VW-22), and leakage review (VW-23).
+
+Earlier sections document historical versions of the pipeline.
+The final schema defined in VW-24 takes precedence.
+
+Any future changes to feature names, definitions, column
+ordering, or feature count require a reviewed pull request.
+
+Full-scale dataset regeneration remains pending under VW-22.
+The schema freeze does not certify existing parquet files
+or trained model artifacts as compatible with version 1.0.
+
+
 ## Version 0 — VW-19
 
 The initial feature pipeline transforms raw PaySim transactions into 21 numerical features and one transaction identifier. Features are generated using `make_features()` in `src/vaultwatch/features/features.py`.
@@ -232,3 +257,127 @@ and one transaction ID.
 - Full dataset regeneration and memory benchmarking
   remain pending due to local hardware constraints.
 - The existing seed feature artifact has not been regenerated.
+
+
+## Final Feature Schema (VW-24)
+
+Status: FINAL
+Schema version: 1.0
+
+The following columns must be generated in this exact order.
+
+| Position | Column | Role |
+|---:|---|---|
+| 1 | txn_id | Metadata |
+| 2 | amount | Predictor |
+| 3 | log_amount | Predictor |
+| 4 | oldbalanceOrg | Predictor |
+| 5 | newbalanceOrig | Predictor |
+| 6 | oldbalanceDest | Predictor |
+| 7 | newbalanceDest | Predictor |
+| 8 | orig_balance_change | Predictor |
+| 9 | dest_balance_change | Predictor |
+| 10 | balance_drained | Predictor |
+| 11 | orig_balance_depletion_ratio | Predictor |
+| 12 | amount_to_balance_ratio | Predictor |
+| 13 | orig_balance_zero | Predictor |
+| 14 | dest_balance_available | Predictor |
+| 15 | hour_of_day | Predictor |
+| 16 | hour_sin | Predictor |
+| 17 | hour_cos | Predictor |
+| 18 | type_CASH_IN | Predictor |
+| 19 | type_CASH_OUT | Predictor |
+| 20 | type_DEBIT | Predictor |
+| 21 | type_PAYMENT | Predictor |
+| 22 | type_TRANSFER | Predictor |
+| 23 | sender_avg_amount | Predictor |
+| 24 | amount_vs_sender_avg | Predictor |
+| 25 | sender_txns_last_24h | Predictor |
+| 26 | sender_has_history | Predictor |
+| 27 | dest_is_new | Predictor |
+| 28 | receiver_avg_amount | Predictor |
+| 29 | receiver_txns_last_24h | Predictor |
+| 30 | receiver_has_history | Predictor |
+
+### Schema Requirements
+
+- Exactly 30 output columns.
+- Exactly 29 numerical predictors.
+- One stable transaction identifier.
+- No missing or infinite predictor values.
+- Consistent column names and ordering across splits.
+- One feature row per input transaction.
+- No fraud labels, fraud flags, raw account identifiers
+  or scenario metadata as predictors.
+- Historical features must use strictly earlier steps.
+- Training and inference must use consistent feature
+  definitions and historical context.
+
+### Expected Full Dataset Schema
+
+| Dataset | Expected rows | Expected columns |
+|---|---:|---:|
+| features_train.parquet | 4,463,587 | 30 |
+| features_val.parquet | 980,416 | 30 |
+| features_test.parquet | 918,617 | 30 |
+
+These are expected dimensions following regeneration.
+Existing VW-21 artifacts contain 22 columns and must
+not be treated as version 1.0 feature datasets.
+
+### Leakage Review
+
+All 29 numerical predictors were reviewed in VW-23.
+See LEAKAGE_REVIEW.md for the complete assessment.
+
+No additional features were removed because no
+conventional leakage was confirmed under the current
+completed-transaction scoring contract.
+
+PaySim-specific simulation shortcuts remain a known
+limitation. A restricted-feature ablation study is
+recommended to assess model generalization.
+
+### Feature Change Policy
+
+The feature schema is frozen following VW-24.
+
+Any proposed change to feature names, definitions,
+ordering, additions or removals must be submitted
+through a reviewed pull request.
+
+Each schema-changing pull request must:
+
+1. Explain the reason for the change.
+2. Update FEATURES.md and the schema version.
+3. Update affected regression tests.
+4. Review potential data leakage.
+5. Assess compatibility with existing models.
+6. Regenerate affected feature datasets.
+7. Retrain or update affected model artifacts.
+8. Communicate the change to model and streaming owners.
+
+Experimental feature subsets may be evaluated separately
+without modifying the canonical feature schema.
+
+### Model Integration
+
+All models using the shared feature pipeline must
+validate their expected predictor names and ordering.
+
+Transaction IDs are metadata and must not be passed
+to models as predictors.
+
+Existing seed-based models and previously trained
+model artifacts must be migrated or explicitly adapted
+before integration with the final feature schema.
+
+### Outstanding Validation
+
+- Full-scale feature regeneration under VW-22.
+- Memory and runtime benchmarking.
+- Model migration and retraining.
+- Stateful historical feature integration in live scoring.
+
+These outstanding items do not change the frozen
+feature definitions.
