@@ -32,17 +32,26 @@ FEATURE_COLUMNS = NUMERIC_FEATURES + CATEGORICAL_FEATURES
 
 # LOGISTIC REGRESSION MODEL CLASS (same interface as IsolationForestModel)
 class LogRegModel:
-    def __init__(self):
-        preprocess = ColumnTransformer([
-            ("num", StandardScaler(), NUMERIC_FEATURES),  # scale numeric columns, fit on training data only
-            ("cat", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL_FEATURES),  # one column per transaction type
-        ])
+    def __init__(self, engineered_features=False):
+        if engineered_features:
+            preprocess = StandardScaler()
+        else:
+            preprocess = ColumnTransformer([
+                ("num", StandardScaler(), NUMERIC_FEATURES),
+                ("cat", OneHotEncoder(handle_unknown="ignore"),
+                 CATEGORICAL_FEATURES),
+            ])
+
         classifier = LogisticRegression(
-            class_weight="balanced",  # fraud is ~0.13% of rows, so weight it up
+            class_weight="balanced",
             max_iter=1000,
             random_state=42,
         )
-        self.pipeline = Pipeline([("preprocess", preprocess), ("classifier", classifier)])
+
+        self.pipeline = Pipeline([
+            ("preprocess", preprocess),
+            ("classifier", classifier),
+        ])
 
     def fit(self, X, y):  # supervised model, so fraud labels are required
         labels = np.asarray(y)

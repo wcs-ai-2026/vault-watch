@@ -45,14 +45,40 @@ DEFAULT_PARAMS = {
 
 
 def prepare_features(transactions):
-    # numeric columns as-is, plus one 0/1 column per transaction type (always the same 5 columns)
-    features = transactions[NUMERIC_FEATURES].astype(float).copy()
-    for transaction_type in TRANSACTION_TYPES:
-        features[f"type_{transaction_type}"] = (transactions["type"] == transaction_type).astype(int)
+    # Original raw-feature interface
+    if "type" in transactions.columns:
+        features = transactions[NUMERIC_FEATURES].astype(float).copy()
+
+        for transaction_type in TRANSACTION_TYPES:
+            features[f"type_{transaction_type}"] = (
+                transactions["type"] == transaction_type
+            ).astype(int)
+
+        return features
+
+    # Shared engineered-feature interface
+    forbidden = {
+        "txn_id",
+        "isFraud",
+        "isFlaggedFraud",
+        "nameOrig",
+        "nameDest",
+        "step",
+    }
+
+    if forbidden.intersection(transactions.columns):
+        raise ValueError(
+            "Engineered model inputs contain forbidden columns."
+        )
+
+    features = transactions.astype(np.float32)
+
+    if not np.isfinite(features.to_numpy()).all():
+        raise ValueError("Model inputs must be finite.")
+
     return features
 
 
-# XGBOOST MODEL CLASS (same interface as LogRegModel and IsolationForestModel)
 class XGBModel:
     def __init__(self, **params):
         self.params = {**DEFAULT_PARAMS, **params}
@@ -88,10 +114,18 @@ class XGBModel:
             raise RuntimeError("Call fit() or load() before predict_score().")
         return self.booster.predict_proba(prepare_features(features))[:, 1]
 
-    def feature_importance(self):  # gain-based importance per feature, biggest first
-        gains = self.booster.get_booster().get_score(importance_type="gain")
-        names = prepare_features(pd.DataFrame(columns=FEATURE_COLUMNS)).columns
-        return pd.Series({name: gains.get(name, 0.0) for name in names}).sort_values(ascending=False)
+    def feature_importance(self):
+        if self.booster is None:
+            raise RuntimeError("Call fit() or load() first.")
+
+        booster = self.booster.get_booster()
+        gains = booster.get_score(importance_type="gain")
+        names = booster.feature_names
+
+        return pd.Series({
+            name: gains.get(name, 0.0)
+            for name in names
+        }).sort_values(ascending=False)
 
     def save(self, model_path):
         joblib.dump({"params": self.params, "booster": self.booster}, model_path)

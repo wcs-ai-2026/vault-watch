@@ -59,3 +59,56 @@ PYTHONPATH=src python -m vaultwatch.stream.replay --limit 100
 ```
 
 Replay uses the processed test split when available and otherwise uses the test-period rows of the checked-in seed sample. It appends to `data/live/alerts.jsonl` at 10 transactions per second by default. Use `--input`, `--output`, and `--rate` to override those defaults. Scores and explanations now come from the real trained models, using the seed models and tuned seed weights/threshold by default. Pass `--models full` to use the full-data models and settings instead. Pass `--stubs` to use the old placeholder scores instead (no training required).
+
+## Full Retraining and Evaluation (VW-25)
+
+Run from the repository root with the Python environment activated
+and the full PaySim CSV available in data/raw/.
+
+    python scripts/retrain_and_eval.py
+
+This command automatically:
+
+1. Rebuilds the chronological train, validation and test splits.
+2. Generates the frozen VW-24 feature schema (29 model features).
+3. Retrains Logistic Regression, XGBoost, Isolation Forest and Autoencoder.
+4. Saves and verifies model checkpoints.
+5. Generates validation predictions.
+6. Selects model thresholds and ensemble weights using validation only.
+7. Evaluates the frozen configuration on the locked test split.
+8. Saves predictions, evaluation metrics and execution timings.
+
+### Optional commands
+
+Preview the pipeline without executing it:
+
+    python scripts/retrain_and_eval.py --dry-run
+
+Reuse existing chronological splits:
+
+    python scripts/retrain_and_eval.py --skip-split
+
+Reuse existing splits and engineered features:
+
+    python scripts/retrain_and_eval.py --skip-split --skip-features
+
+### Generated artifacts
+
+Each execution creates a separate timestamped directory under
+data/processed/retrain/ containing:
+
+- models/
+- predictions/
+- evaluation_config.json
+- evaluation_report.json
+- evaluation_summary.csv
+- pipeline_report.json
+
+Generated artifacts are excluded from Git. Existing live model
+checkpoints and ensemble configurations are not overwritten.
+
+The pipeline stops immediately if a stage fails. Test data is not
+used for fitting models or selecting thresholds and weights.
+
+See docs/retrain_eval_report.md for the full-scale validation results,
+performance metrics and remaining limitations.
