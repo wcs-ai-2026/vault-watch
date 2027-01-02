@@ -1,5 +1,10 @@
+import os
 import sys
 from pathlib import Path
+
+# Avoids a libomp thread-pool crash when XGBoost loads on this Mac; must run before numpy/xgboost import.
+if sys.platform == "darwin":
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
 
 import numpy as np
 import pandas as pd
