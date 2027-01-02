@@ -29,27 +29,56 @@ FEATURE_COLUMNS = NUMERIC_FEATURES + ["type"]
 #   isFlaggedFraud      -> PaySim's own rule, would leak label-like info
 #   step                -> only used for splitting
 
-# v1 settings. scale_pos_weight="auto" means (normal rows / fraud rows) in the training data,
-# so each fraud row counts as much as all the normal rows it is outnumbered by.
+# Settings chosen in VW-30 on the full validation split (see DECISIONS.md and docs/tuning/).
+# scale_pos_weight=1 means no reweighting: on full PaySim, reweighting did not rank fraud any
+# better, it only pushed every score up. The class imbalance is handled by picking the alert
+# threshold instead (see docs/xgb_report.md). scale_pos_weight="auto" (normal rows / fraud rows)
+# and "sqrt" are still supported for experiments.
 DEFAULT_PARAMS = {
     "n_estimators": 300,
-    "max_depth": 4,
+    "max_depth": 6,
     "learning_rate": 0.1,
     "subsample": 0.8,
     "colsample_bytree": 0.8,
-    "scale_pos_weight": "auto",
+    "scale_pos_weight": 1,
 }
 
 
 def prepare_features(transactions):
-    # numeric columns as-is, plus one 0/1 column per transaction type (always the same 5 columns)
-    features = transactions[NUMERIC_FEATURES].astype(float).copy()
-    for transaction_type in TRANSACTION_TYPES:
-        features[f"type_{transaction_type}"] = (transactions["type"] == transaction_type).astype(int)
+    # Original raw-feature interface
+    if "type" in transactions.columns:
+        features = transactions[NUMERIC_FEATURES].astype(float).copy()
+
+        for transaction_type in TRANSACTION_TYPES:
+            features[f"type_{transaction_type}"] = (
+                transactions["type"] == transaction_type
+            ).astype(int)
+
+        return features
+
+    # Shared engineered-feature interface
+    forbidden = {
+        "txn_id",
+        "isFraud",
+        "isFlaggedFraud",
+        "nameOrig",
+        "nameDest",
+        "step",
+    }
+
+    if forbidden.intersection(transactions.columns):
+        raise ValueError(
+            "Engineered model inputs contain forbidden columns."
+        )
+
+    features = transactions.astype(np.float32)
+
+    if not np.isfinite(features.to_numpy()).all():
+        raise ValueError("Model inputs must be finite.")
+
     return features
 
 
-# XGBOOST MODEL CLASS (same interface as LogRegModel and IsolationForestModel)
 class XGBModel:
     def __init__(self, **params):
         self.params = {**DEFAULT_PARAMS, **params}
@@ -63,8 +92,11 @@ class XGBModel:
             raise ValueError("Training needs both fraud and normal transactions.")
 
         params = dict(self.params)
+        ratio = (labels == 0).sum() / (labels == 1).sum()
         if params["scale_pos_weight"] == "auto":
-            params["scale_pos_weight"] = (labels == 0).sum() / (labels == 1).sum()
+            params["scale_pos_weight"] = ratio
+        elif params["scale_pos_weight"] == "sqrt":
+            params["scale_pos_weight"] = np.sqrt(ratio)
         self.fitted_scale_pos_weight = params["scale_pos_weight"]
 
         self.booster = XGBClassifier(
@@ -82,10 +114,18 @@ class XGBModel:
             raise RuntimeError("Call fit() or load() before predict_score().")
         return self.booster.predict_proba(prepare_features(features))[:, 1]
 
-    def feature_importance(self):  # gain-based importance per feature, biggest first
-        gains = self.booster.get_booster().get_score(importance_type="gain")
-        names = prepare_features(pd.DataFrame(columns=FEATURE_COLUMNS)).columns
-        return pd.Series({name: gains.get(name, 0.0) for name in names}).sort_values(ascending=False)
+    def feature_importance(self):
+        if self.booster is None:
+            raise RuntimeError("Call fit() or load() first.")
+
+        booster = self.booster.get_booster()
+        gains = booster.get_score(importance_type="gain")
+        names = booster.feature_names
+
+        return pd.Series({
+            name: gains.get(name, 0.0)
+            for name in names
+        }).sort_values(ascending=False)
 
     def save(self, model_path):
         joblib.dump({"params": self.params, "booster": self.booster}, model_path)
